@@ -39,7 +39,7 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
         vol.Required(CONF_PASSWORD): str,
         vol.Required(
             CONF_APP_UUID,
-            description={"suggested_value": "af3c7b5d2f17b6da"},
+            description={"suggested_value": "a1b2c3d4e5f60718"},
         ): str,
         vol.Required(CONF_DEVICE_NAME, default=DEFAULT_DEVICE_NAME): str,
     }

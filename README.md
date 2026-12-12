@@ -27,17 +27,21 @@ This integration creates a single device with the following entities:
 - **Reset Grease Filter** (`button.getup_reset_filter_grease`): Resets the grease filter saturation counter on Elica Cloud
 - **Reset Carbon Filter** (`button.getup_reset_filter_carbon`): Resets the carbon filter saturation counter on Elica Cloud
 
+## Requirements
+
+- An Elica GetUp downdraft hood already paired in the official **Elica Connect** app in **Cloud mode** (not Wi-Fi Direct).
+- Home Assistant `2024.12.0` or newer.
+
 ## Installation
 
-### Via HACS (Recommended)
+### Via Home Assistant Marketplace (2026.11+) / HACS (Recommended)
 
-1. Open HACS in Home Assistant
-2. Go to "Integrations"
-3. Click the three dots in the top right corner and select "Custom repositories"
-4. Add repository URL: `https://github.com/dariocaregnato/homeassistant_elica_getup`
-5. Select category "Integration"
-6. Search for "Elica Getup" and click "Download"
-7. Restart Home Assistant
+1. Open **Settings → Marketplace** (or **HACS → Integrations** on Home Assistant 2026.10 and older)
+2. Click the three dots (`⋮`) in the top right corner and select **Add from link** / **Custom repositories**
+3. Add repository URL: `https://github.com/dariocaregnato/homeassistant_elica_getup`
+4. Select category **Integration**
+5. Search for **Elica Getup** and click **Download / Install**
+6. Restart Home Assistant
 
 ### Manual Installation
 
@@ -48,12 +52,12 @@ This integration creates a single device with the following entities:
 
 1. Go to **Settings** → **Devices & Services**
 2. Click **Add Integration**
-3. Search for "Elica Getup"
+3. Search for **Elica Getup**
 4. Enter your credentials:
    - **Username**: Your Elica Connect app email address
    - **Password**: Your Elica Connect app password
-   - **App Identifier**: A unique identifier for your device (e.g., `af3c7b5d2f17b6da`). You can customize this as you like.
-   - **Device Name**: Custom name for your device (default: "Elica Getup")
+   - **App Identifier**: Any random 16-character hexadecimal string (e.g., `a1b2c3d4e5f60718`). **You do not need to extract it from your phone** — just make one up or keep the suggested example.
+   - **Device Name**: Custom name for your device (default: `Elica Getup`)
 
 ## Dashboard Example
 
@@ -133,8 +137,8 @@ cards:
             icon: mdi:power
             icon_color: "{% if is_state('fan.getup_fan', 'off') %}grey{% endif %}"
             tap_action:
-              action: call-service
-              service: fan.turn_off
+              action: perform-action
+              perform_action: fan.turn_off
               target:
                 entity_id: fan.getup_fan
           - type: template
@@ -143,9 +147,9 @@ cards:
               {% if is_state_attr('fan.getup_fan', 'preset_mode', '1')
               %}green{% endif %}
             tap_action:
-              action: call-service
-              service: fan.set_preset_mode
-              service_data:
+              action: perform-action
+              perform_action: fan.set_preset_mode
+              data:
                 preset_mode: "1"
               target:
                 entity_id: fan.getup_fan
@@ -155,9 +159,9 @@ cards:
               {% if is_state_attr('fan.getup_fan', 'preset_mode', '2')
               %}blue{% endif %}
             tap_action:
-              action: call-service
-              service: fan.set_preset_mode
-              service_data:
+              action: perform-action
+              perform_action: fan.set_preset_mode
+              data:
                 preset_mode: "2"
               target:
                 entity_id: fan.getup_fan
@@ -167,9 +171,9 @@ cards:
               {% if is_state_attr('fan.getup_fan', 'preset_mode', '3')
               %}orange{% endif %}
             tap_action:
-              action: call-service
-              service: fan.set_preset_mode
-              service_data:
+              action: perform-action
+              perform_action: fan.set_preset_mode
+              data:
                 preset_mode: "3"
               target:
                 entity_id: fan.getup_fan
@@ -179,9 +183,9 @@ cards:
               {% if is_state_attr('fan.getup_fan', 'preset_mode', 'Boost 1')
               %}red{% endif %}
             tap_action:
-              action: call-service
-              service: fan.set_preset_mode
-              service_data:
+              action: perform-action
+              perform_action: fan.set_preset_mode
+              data:
                 preset_mode: Boost 1
               target:
                 entity_id: fan.getup_fan
@@ -191,9 +195,9 @@ cards:
               {% if is_state_attr('fan.getup_fan', 'preset_mode', 'Boost 2')
               %}red{% endif %}
             tap_action:
-              action: call-service
-              service: fan.set_preset_mode
-              service_data:
+              action: perform-action
+              perform_action: fan.set_preset_mode
+              data:
                 preset_mode: Boost 2
               target:
                 entity_id: fan.getup_fan
@@ -210,16 +214,52 @@ cards:
       - type: template
         content: "Grassi: {{ states('sensor.getup_filter_grease') }}%"
         icon: mdi:filter-outline
-        icon_color: green
+        icon_color: >-
+          {% set v = states('sensor.getup_filter_grease') | int(0) %}
+          {% if v <= 20 %}red{% elif v <= 40 %}orange{% else %}green{% endif %}
       - type: template
         content: "Carbone: {{ states('sensor.getup_filter_carbon') }}%"
         icon: mdi:molecule
-        icon_color: blue
+        icon_color: >-
+          {% set v = states('sensor.getup_filter_carbon') | int(0) %}
+          {% if v <= 20 %}red{% elif v <= 40 %}orange{% else %}blue{% endif %}
     card_mod:
       style: |
         ha-card {
           box-shadow: none;
           background: none;
+        }
+  - type: custom:mushroom-chips-card
+    alignment: center
+    chips:
+      - type: template
+        content: "Reset grassi"
+        icon: mdi:restart
+        icon_color: grey
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.getup_reset_filter_grease
+          confirmation:
+            text: "This will reset the grease filter counter to 100%. Confirm only if you just cleaned the filter."
+      - type: template
+        content: "Reset carbone"
+        icon: mdi:restart
+        icon_color: grey
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.getup_reset_filter_carbon
+          confirmation:
+            text: "This will reset the carbon filter counter to 100%. Confirm only if you just regenerated or replaced the filter."
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none;
+          background: none;
+          padding-top: 0;
         }
 ```
 
@@ -252,7 +292,7 @@ This integration is designed to work smoothly with [RiDDiX Home-Assistant-Matter
 
 ### Authentication Failed
 - Verify your Elica Connect app credentials are correct
-- The App Identifier can be any string - try something simple like `af3c7b5d2f17b6da`
+- The App Identifier can be any random 16-character hex string — e.g. `a1b2c3d4e5f60718`
 
 ### Entities Not Updating
 - Check your internet connection

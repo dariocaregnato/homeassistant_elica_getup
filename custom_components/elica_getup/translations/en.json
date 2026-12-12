@@ -7,13 +7,13 @@
         "data": {
           "username": "Elica Connect Username (Email)",
           "password": "Elica Connect Password",
-          "app_uuid": "App Identifier (e.g., af3c7b5d2f17b6da)",
+          "app_uuid": "App Identifier (e.g., a1b2c3d4e5f60718)",
           "device_name": "Device Name"
         },
         "data_description": {
           "username": "Your email address used in the Elica Connect app",
           "password": "Your password for the Elica Connect app",
-          "app_uuid": "A unique identifier for your device (e.g., af3c7b5d2f17b6da). You can customize this as you like.",
+          "app_uuid": "Any random 16-character hex string (e.g., a1b2c3d4e5f60718). No need to extract it from your phone.",
           "device_name": "Custom name for your device (default: Elica Getup)"
         }
       },

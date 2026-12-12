@@ -402,7 +402,7 @@ class TestElicaApiClient(unittest.IsolatedAsyncioTestCase):
 
     def test_normalize_device_handles_floats_and_none(self) -> None:
         raw = {
-            "id": "DksooR",
+            "id": "hood_test",
             "dataModel": {
                 "53": "4",
                 "64": "1.0",
@@ -445,21 +445,21 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
                 CONF_AUTO_CLOSE_ON_FAN_OFF: auto_close,
             },
         )
-        api = _FakeApiClient({"DksooR": dict(device_state)})
+        api = _FakeApiClient({"hood_test": dict(device_state)})
         coord = ElicaDataUpdateCoordinator(hass, api, entry)
-        coord.data = {"DksooR": dict(device_state)}
+        coord.data = {"hood_test": dict(device_state)}
         return coord, api
 
     async def test_boost_turn_off_resets_cap_64_and_marks_off(self) -> None:
         coord, api = self._make_coordinator(
             {
-                "id": "DksooR",
+                "id": "hood_test",
                 CAP_POSITION: POS_OPEN,
                 CAP_FAN_MODE: FAN_MODE_BOOST_2,
                 CAP_FAN_SPEED: 0,
             }
         )
-        fan = ElicaFan(coord, "DksooR")
+        fan = ElicaFan(coord, "hood_test")
         self.assertTrue(fan.is_on)
         self.assertEqual(fan.preset_mode, "Boost 2")
         self.assertEqual(fan.percentage, 100)
@@ -468,7 +468,7 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             api.sent[-1],
-            ("DksooR", {CAP_FAN_MODE: FAN_MODE_MANUAL, CAP_FAN_SPEED: 0}),
+            ("hood_test", {CAP_FAN_MODE: FAN_MODE_MANUAL, CAP_FAN_SPEED: 0}),
         )
         self.assertFalse(fan.is_on)
         self.assertIsNone(fan.preset_mode)
@@ -477,7 +477,7 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
 
     async def test_rapid_open_close_cancels_previous_movement_without_race(self) -> None:
         coord, api = self._make_coordinator(
-            {"id": "DksooR", CAP_POSITION: POS_CLOSED_STATE},
+            {"id": "hood_test", CAP_POSITION: POS_CLOSED_STATE},
             movement_duration=0.05,
         )
         # Speed up close pre-delay for fast test
@@ -488,7 +488,7 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
         coord_mod._CLOSE_PRE_DELAY_SECONDS = 0.02
         coord_mod._POST_COMMAND_REFRESH_DELAY_SECONDS = 5.0
         try:
-            cover = ElicaCover(coord, "DksooR")
+            cover = ElicaCover(coord, "hood_test")
             await cover.async_open_cover()
             self.assertTrue(cover.is_opening)
 
@@ -502,7 +502,7 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(cover.is_closing)
             self.assertFalse(cover.is_opening)
             self.assertTrue(cover.is_closed)
-            self.assertIn(("DksooR", {CAP_POSITION: POS_CLOSE_CMD}), api.sent)
+            self.assertIn(("hood_test", {CAP_POSITION: POS_CLOSE_CMD}), api.sent)
         finally:
             coord_mod._CLOSE_PRE_DELAY_SECONDS = old_pre
             coord_mod._POST_COMMAND_REFRESH_DELAY_SECONDS = old_refresh
@@ -510,7 +510,7 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
 
     async def test_fan_turn_on_while_closed_is_non_blocking_and_updates_cover(self) -> None:
         coord, api = self._make_coordinator(
-            {"id": "DksooR", CAP_POSITION: POS_CLOSED_STATE, CAP_FAN_MODE: 1, CAP_FAN_SPEED: 0},
+            {"id": "hood_test", CAP_POSITION: POS_CLOSED_STATE, CAP_FAN_MODE: 1, CAP_FAN_SPEED: 0},
             movement_duration=0.06,
         )
         import custom_components.elica_getup.coordinator as coord_mod
@@ -520,22 +520,22 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
         coord_mod._EARLY_FOLLOWUP_DELAY_SECONDS = 0.02
         coord_mod._POST_COMMAND_REFRESH_DELAY_SECONDS = 5.0
         try:
-            cover = ElicaCover(coord, "DksooR")
-            fan = ElicaFan(coord, "DksooR")
+            cover = ElicaCover(coord, "hood_test")
+            fan = ElicaFan(coord, "hood_test")
 
             # Must return immediately (well under movement_duration)
             await asyncio.wait_for(fan.async_set_percentage(40), timeout=0.03)
             self.assertTrue(cover.is_opening)
             self.assertTrue(fan.is_on)
             self.assertEqual(fan.preset_mode, "2")
-            self.assertEqual(api.sent[0], ("DksooR", {CAP_POSITION: POS_OPEN}))
+            self.assertEqual(api.sent[0], ("hood_test", {CAP_POSITION: POS_OPEN}))
 
             # After movement completes, speed command was sent and cover is open
             await asyncio.sleep(0.1)
             self.assertFalse(cover.is_opening)
             self.assertFalse(cover.is_closed)
             self.assertIn(
-                ("DksooR", {CAP_FAN_MODE: FAN_MODE_MANUAL, CAP_FAN_SPEED: 2}),
+                ("hood_test", {CAP_FAN_MODE: FAN_MODE_MANUAL, CAP_FAN_SPEED: 2}),
                 api.sent,
             )
         finally:
@@ -545,15 +545,15 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
 
     async def test_light_low_brightness_does_not_turn_off_and_is_non_blocking(self) -> None:
         coord, api = self._make_coordinator(
-            {"id": "DksooR", CAP_POSITION: POS_OPEN, CAP_LIGHT_BRIGHTNESS: 0},
+            {"id": "hood_test", CAP_POSITION: POS_OPEN, CAP_LIGHT_BRIGHTNESS: 0},
             movement_duration=0.05,
         )
-        light = ElicaLight(coord, "DksooR")
+        light = ElicaLight(coord, "hood_test")
         await light.async_turn_on(brightness=1)
 
         self.assertEqual(
             api.sent[-1],
-            ("DksooR", {CAP_LIGHT_BRIGHTNESS: 1, CAP_LIGHT_ENABLE: 1}),
+            ("hood_test", {CAP_LIGHT_BRIGHTNESS: 1, CAP_LIGHT_ENABLE: 1}),
         )
         self.assertTrue(light.is_on)
         self.assertGreaterEqual(light.brightness, 1)
@@ -561,62 +561,62 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
 
     async def test_fan_turn_on_percentage_zero_turns_off(self) -> None:
         coord, api = self._make_coordinator(
-            {"id": "DksooR", CAP_POSITION: POS_OPEN, CAP_FAN_MODE: FAN_MODE_BOOST_1, CAP_FAN_SPEED: 0}
+            {"id": "hood_test", CAP_POSITION: POS_OPEN, CAP_FAN_MODE: FAN_MODE_BOOST_1, CAP_FAN_SPEED: 0}
         )
-        fan = ElicaFan(coord, "DksooR")
+        fan = ElicaFan(coord, "hood_test")
         await fan.async_turn_on(percentage=0)
         self.assertFalse(fan.is_on)
         self.assertEqual(
             api.sent[-1],
-            ("DksooR", {CAP_FAN_MODE: FAN_MODE_MANUAL, CAP_FAN_SPEED: 0}),
+            ("hood_test", {CAP_FAN_MODE: FAN_MODE_MANUAL, CAP_FAN_SPEED: 0}),
         )
         coord.async_cancel_background_tasks()
 
     async def test_sensor_returns_none_when_missing(self) -> None:
-        coord, _ = self._make_coordinator({"id": "DksooR", FILTER_CHARCOAL: 32})
-        charcoal = ElicaFilterSensor(coord, "DksooR", FILTER_CHARCOAL)
-        grease = ElicaFilterSensor(coord, "DksooR", FILTER_GREASE)
+        coord, _ = self._make_coordinator({"id": "hood_test", FILTER_CHARCOAL: 32})
+        charcoal = ElicaFilterSensor(coord, "hood_test", FILTER_CHARCOAL)
+        grease = ElicaFilterSensor(coord, "hood_test", FILTER_GREASE)
         self.assertEqual(charcoal.native_value, 32)
         self.assertIsNone(grease.native_value)
 
     async def test_coordinator_raises_auth_failed_on_elica_auth_error(self) -> None:
-        coord, api = self._make_coordinator({"id": "DksooR"})
+        coord, api = self._make_coordinator({"id": "hood_test"})
         api.raise_on_fetch = ElicaAuthError("bad creds")
         with self.assertRaises(ConfigEntryAuthFailed):
             await coord._async_update_data()
 
     async def test_auto_close_on_fan_off_option(self) -> None:
         coord, api = self._make_coordinator(
-            {"id": "DksooR", CAP_POSITION: POS_OPEN, CAP_FAN_MODE: 1, CAP_FAN_SPEED: 2},
+            {"id": "hood_test", CAP_POSITION: POS_OPEN, CAP_FAN_MODE: 1, CAP_FAN_SPEED: 2},
             movement_duration=0.05,
             auto_close=True,
         )
-        fan = ElicaFan(coord, "DksooR")
-        cover = ElicaCover(coord, "DksooR")
+        fan = ElicaFan(coord, "hood_test")
+        cover = ElicaCover(coord, "hood_test")
         await fan.async_turn_off()
         self.assertTrue(cover.is_closing)
         self.assertFalse(fan.is_on)
         self.assertEqual(
             api.sent[0],
-            ("DksooR", {CAP_LIGHT_BRIGHTNESS: 0, CAP_FAN_MODE: FAN_MODE_MANUAL, CAP_FAN_SPEED: 0}),
+            ("hood_test", {CAP_LIGHT_BRIGHTNESS: 0, CAP_FAN_MODE: FAN_MODE_MANUAL, CAP_FAN_SPEED: 0}),
         )
         coord.async_cancel_background_tasks()
 
     async def test_optimistic_poll_guard_preserves_recent_command_state(self) -> None:
         # Cloud still reports fan off (stale), while local command just turned speed 3 on
         coord, _ = self._make_coordinator(
-            {"id": "DksooR", CAP_POSITION: POS_OPEN, CAP_FAN_MODE: 1, CAP_FAN_SPEED: 0, FILTER_CHARCOAL: 30}
+            {"id": "hood_test", CAP_POSITION: POS_OPEN, CAP_FAN_MODE: 1, CAP_FAN_SPEED: 0, FILTER_CHARCOAL: 30}
         )
-        fan = ElicaFan(coord, "DksooR")
+        fan = ElicaFan(coord, "hood_test")
         await fan.async_set_preset_mode("3")
         self.assertEqual(fan.preset_mode, "3")
 
         # Simulate a scheduled cloud poll returning stale fan speed 0 but fresh filter 31
-        coord.client.devices["DksooR"][FILTER_CHARCOAL] = 31
+        coord.client.devices["hood_test"][FILTER_CHARCOAL] = 31
         merged = await coord._async_update_data()
         coord.data = merged
         self.assertEqual(fan.preset_mode, "3")
-        self.assertEqual(coord.data["DksooR"][FILTER_CHARCOAL], 31)
+        self.assertEqual(coord.data["hood_test"][FILTER_CHARCOAL], 31)
         coord.async_cancel_background_tasks()
 
     async def test_diagnostics_redacts_secrets(self) -> None:
@@ -626,7 +626,7 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
         )
 
         coord, _ = self._make_coordinator(
-            {"id": "DksooR", "serialNumber": "SECRET123", CAP_POSITION: POS_OPEN}
+            {"id": "hood_test", "serialNumber": "SECRET123", CAP_POSITION: POS_OPEN}
         )
         coord.hass.data.setdefault(DOMAIN, {})[coord.config_entry.entry_id] = coord
         diag = await async_get_config_entry_diagnostics(coord.hass, coord.config_entry)
@@ -636,10 +636,10 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
 
     async def test_reset_filter_button_and_sensor_attributes(self) -> None:
         raw = {
-            "id": "DksooR",
+            "id": "hood_test",
             "filters": [
                 {
-                    "id": 23081,
+                    "id": 10001,
                     "type": "grease",
                     "status": "to_be_cleaned",
                     "lastReset": "2024-04-15 20:30:13.0",
@@ -647,7 +647,7 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
                     "efficiency": 0,
                 },
                 {
-                    "id": 23082,
+                    "id": 10002,
                     "type": "charcoal",
                     "status": "good",
                     "lastReset": "2025-12-13 20:26:15.0",
@@ -659,18 +659,18 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
         norm = _normalize_device(raw)
         coord, api = self._make_coordinator(norm)
 
-        grease_sensor = ElicaFilterSensor(coord, "DksooR", FILTER_GREASE)
+        grease_sensor = ElicaFilterSensor(coord, "hood_test", FILTER_GREASE)
         self.assertEqual(grease_sensor.native_value, 0)
         self.assertEqual(grease_sensor.extra_state_attributes["status"], "to_be_cleaned")
-        self.assertEqual(grease_sensor.extra_state_attributes["filter_id"], 23081)
+        self.assertEqual(grease_sensor.extra_state_attributes["filter_id"], 10001)
 
-        grease_btn = ElicaResetFilterButton(coord, "DksooR", "grease")
-        charcoal_btn = ElicaResetFilterButton(coord, "DksooR", "charcoal")
+        grease_btn = ElicaResetFilterButton(coord, "hood_test", "grease")
+        charcoal_btn = ElicaResetFilterButton(coord, "hood_test", "charcoal")
 
         await grease_btn.async_press()
         await charcoal_btn.async_press()
 
-        self.assertEqual(api.reset_calls, [("DksooR", 23081), ("DksooR", 23082)])
+        self.assertEqual(api.reset_calls, [("hood_test", 10001), ("hood_test", 10002)])
 
     async def test_api_reset_filter_sends_filter_id_query_param(self) -> None:
         session = _FakeSession(
@@ -680,11 +680,11 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
             ]
         )
         client = ElicaApiClient(session, "u@example.com", "pw", "uuid1")
-        await client.async_reset_filter("DksooR", 23081)
+        await client.async_reset_filter("hood_test", 10001)
         method, url, kwargs = session.calls[1]
         self.assertEqual(method, "POST")
-        self.assertTrue(url.endswith("/DksooR/resetFilter"))
-        self.assertEqual(kwargs["params"], {"filterId": 23081})
+        self.assertTrue(url.endswith("/hood_test/resetFilter"))
+        self.assertEqual(kwargs["params"], {"filterId": 10001})
 
 
 if __name__ == "__main__":
