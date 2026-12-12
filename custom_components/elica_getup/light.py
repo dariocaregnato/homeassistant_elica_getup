@@ -1,86 +1,88 @@
-import aiohttp
-import asyncio
-import logging
-from homeassistant.components.light import LightEntity, ColorMode
+"""Light platform for Elica Getup hood lighting control."""
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from .const import DOMAIN, URL_DEVICES
 
-_LOGGER = logging.getLogger(__name__)
+from .const import CAP_LIGHT_BRIGHTNESS, CAP_LIGHT_ENABLE, DOMAIN
+from .coordinator import ElicaDataUpdateCoordinator
+from .entity import ElicaEntity
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Elica Getup light from a config entry."""
-    entry_data = hass.data[DOMAIN][entry.entry_id]
-    devices = entry_data.get("devices", [])
-    async_add_entities([ElicaLight(hass, device, entry.entry_id) for device in devices], True)
+    """Set up Elica Getup light entities from a config entry."""
+    coordinator: ElicaDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities(
+        ElicaLight(coordinator, device_id) for device_id in coordinator.data
+    )
 
-class ElicaLight(LightEntity):
-    _attr_has_entity_name = True
+
+class ElicaLight(ElicaEntity, LightEntity):
+    """Representation of an Elica GetUp hood dimmable light."""
+
     _attr_translation_key = "light"
+    _attr_color_mode = ColorMode.BRIGHTNESS
+    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
 
-    def __init__(self, hass, device, entry_id):
-        self.hass = hass
-        self._entry_id = entry_id
-        self._device_id = device["id"]
-        self._attr_unique_id = f"{self._device_id}_light"
-        self._attr_color_mode = ColorMode.BRIGHTNESS
-        self._attr_supported_color_modes = {ColorMode.BRIGHTNESS}
-        self._app_uuid = hass.data[DOMAIN][entry_id]["app_uuid"]
-
-    @property
-    def device_info(self):
-        device_name = self.hass.data[DOMAIN][self._entry_id].get("device_name", "Elica Getup")
-        return {
-            "identifiers": {(DOMAIN, self._device_id)},
-            "name": device_name,
-            "manufacturer": "Elica",
-            "model": "GetUp",
-        }
+    def __init__(
+        self,
+        coordinator: ElicaDataUpdateCoordinator,
+        device_id: str,
+    ) -> None:
+        super().__init__(coordinator, device_id)
+        self._attr_unique_id = f"{device_id}_light"
 
     @property
-    def is_on(self):
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id: return float(d.get("96", 0)) > 0
-        return False
+    def is_on(self) -> bool:
+        """Return True if the hood light is on."""
+        device = self.device
+        if device is None:
+            return False
+        return float(device.get(CAP_LIGHT_BRIGHTNESS, 0)) > 0
 
     @property
-    def brightness(self):
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id: return int(float(d.get("96", 0)) * 2.55)
-        return 0
+    def brightness(self) -> int | None:
+        """Return the brightness (1-255) when on, or None when off."""
+        device = self.device
+        if device is None:
+            return None
+        level = float(device.get(CAP_LIGHT_BRIGHTNESS, 0))
+        if level <= 0:
+            return None
+        return max(1, min(255, round(level * 255 / 100)))
 
-    async def async_turn_on(self, **kwargs):
-        pos = 1
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id: pos = int(d.get("53", 1))
-        
-        if pos != 1:
-            await self._send_capabilities({"53": 1})
-            self._update_local_state({"53": 1})
-            await asyncio.sleep(28)
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn on the hood light (raises the hood asynchronously if closed)."""
+        raw_brightness = kwargs.get(ATTR_BRIGHTNESS)
+        if raw_brightness is not None:
+            if raw_brightness <= 0:
+                await self.async_turn_off()
+                return
+            brightness = int(raw_brightness)
+        else:
+            brightness = self.brightness if self.brightness else 255
 
-        brightness = kwargs.get("brightness", self.brightness if self.brightness > 0 else 255)
-        level = int(brightness / 2.55)
-        await self._send_capabilities({"96": level, "71": 1})
-        self._update_local_state({"96": level, "71": 1})
+        level = max(1, min(100, round(brightness * 100 / 255)))
+        await self.coordinator.async_set_capabilities(
+            self._device_id,
+            "light",
+            {CAP_LIGHT_BRIGHTNESS: level, CAP_LIGHT_ENABLE: 1},
+            require_open=True,
+        )
 
-    async def async_turn_off(self, **kwargs):
-        await self._send_capabilities({"96": 0})
-        self._update_local_state({"96": 0})
-
-    def _update_local_state(self, caps):
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id: d.update(caps)
-        self.async_write_ha_state()
-
-    async def _send_capabilities(self, cap_dict):
-        token = self.hass.data[DOMAIN][self._entry_id].get("token")
-        payload = {"type": "Hood", "name": "capabilities", "async": True, "capabilities": cap_dict}
-        headers = {'Authorization': f'Bearer {token}', 'App-Uuid': self._app_uuid}
-        async with aiohttp.ClientSession() as session:
-            await session.post(f"{URL_DEVICES}/{self._device_id}/commands", json=payload, headers=headers)
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off the hood light."""
+        await self.coordinator.async_set_capabilities(
+            self._device_id,
+            "light",
+            {CAP_LIGHT_BRIGHTNESS: 0},
+            require_open=False,
+        )

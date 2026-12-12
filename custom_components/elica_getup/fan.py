@@ -1,145 +1,161 @@
-import aiohttp
-import asyncio
-import logging
+"""Fan platform for Elica Getup hood extraction control."""
+from __future__ import annotations
+
+from typing import Any
+
 from homeassistant.components.fan import FanEntity, FanEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from .const import DOMAIN, URL_DEVICES
+from homeassistant.util.percentage import (
+    ordered_list_item_to_percentage,
+    percentage_to_ordered_list_item,
+)
 
-_LOGGER = logging.getLogger(__name__)
+from .const import (
+    CAP_FAN_MODE,
+    CAP_FAN_SPEED,
+    DOMAIN,
+    FAN_MODE_BOOST_1,
+    FAN_MODE_BOOST_2,
+    FAN_MODE_MANUAL,
+    FAN_OFF_CAPS,
+    FILTER_CHARCOAL,
+    FILTER_GREASE,
+    ORDERED_NAMED_FAN_SPEEDS,
+    SPEED_TO_CAPS,
+)
+from .coordinator import ElicaDataUpdateCoordinator
+from .entity import ElicaEntity
 
-SPEED_TO_CAPS = {"1": {"64": 1, "110": 1}, "2": {"64": 1, "110": 2}, "3": {"64": 1, "110": 3}, "Boost 1": {"64": 4}, "Boost 2": {"64": 8}}
-ORDERED_NAMED_FAN_SPEEDS = ["1", "2", "3", "Boost 1", "Boost 2"]
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Elica Getup fan from a config entry."""
-    entry_data = hass.data[DOMAIN][entry.entry_id]
-    devices = entry_data.get("devices", [])
-    async_add_entities([ElicaFan(hass, device, entry.entry_id) for device in devices], True)
+    """Set up Elica Getup fan entities from a config entry."""
+    coordinator: ElicaDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities(
+        ElicaFan(coordinator, device_id) for device_id in coordinator.data
+    )
 
-class ElicaFan(FanEntity):
-    _attr_has_entity_name = True
+
+class ElicaFan(ElicaEntity, FanEntity):
+    """Representation of an Elica GetUp hood fan."""
+
     _attr_translation_key = "fan"
+    _attr_supported_features = (
+        FanEntityFeature.SET_SPEED
+        | FanEntityFeature.TURN_OFF
+        | FanEntityFeature.TURN_ON
+        | FanEntityFeature.PRESET_MODE
+    )
+    _attr_speed_count = len(ORDERED_NAMED_FAN_SPEEDS)
+    _attr_preset_modes = ORDERED_NAMED_FAN_SPEEDS
 
-    def __init__(self, hass, device, entry_id):
-        self.hass = hass
-        self._entry_id = entry_id
-        self._device_id = device["id"]
-        self._attr_unique_id = f"{self._device_id}_fan"
-        # Adjusted features to fix AttributeErrors:
-        # - SET_PRESET_MODE -> PRESET_MODE
-        # - Used SET_SPEED as user reported SET_PERCENTAGE missing
-        self._attr_supported_features = (
-            FanEntityFeature.SET_SPEED | 
-            FanEntityFeature.TURN_OFF | 
-            FanEntityFeature.TURN_ON | 
-            FanEntityFeature.PRESET_MODE
+    def __init__(
+        self,
+        coordinator: ElicaDataUpdateCoordinator,
+        device_id: str,
+    ) -> None:
+        super().__init__(coordinator, device_id)
+        self._attr_unique_id = f"{device_id}_fan"
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if the fan is running (normal speed or boost)."""
+        device = self.device
+        if device is None:
+            return False
+        return (
+            int(device.get(CAP_FAN_SPEED, 0)) > 0
+            or int(device.get(CAP_FAN_MODE, 0)) > FAN_MODE_MANUAL
         )
-        self._attr_speed_count = len(ORDERED_NAMED_FAN_SPEEDS)
-        self._attr_preset_modes = ORDERED_NAMED_FAN_SPEEDS
-        self._app_uuid = hass.data[DOMAIN][entry_id]["app_uuid"]
 
     @property
-    def device_info(self):
-        device_name = self.hass.data[DOMAIN][self._entry_id].get("device_name", "Elica Getup")
-        return {
-            "identifiers": {(DOMAIN, self._device_id)},
-            "name": device_name,
-            "manufacturer": "Elica",
-            "model": "GetUp"
-        }
+    def preset_mode(self) -> str | None:
+        """Return the active speed preset name."""
+        device = self.device
+        if device is None:
+            return None
+        mode = int(device.get(CAP_FAN_MODE, 0))
+        speed = int(device.get(CAP_FAN_SPEED, 0))
+        if mode == FAN_MODE_BOOST_2:
+            return "Boost 2"
+        if mode == FAN_MODE_BOOST_1:
+            return "Boost 1"
+        if speed in (1, 2, 3):
+            return str(speed)
+        return None
 
     @property
-    def is_on(self):
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id: return int(d.get("110", 0)) > 0 or int(d.get("64", 0)) > 1
-        return False
-
-    @property
-    def percentage(self) -> int | None:
-        """Return the current speed percentage."""
+    def percentage(self) -> int:
+        """Return the current speed percentage (0-100)."""
         mode = self.preset_mode
         if mode in ORDERED_NAMED_FAN_SPEEDS:
-            idx = ORDERED_NAMED_FAN_SPEEDS.index(mode)
-            return int((idx + 1) * 100 / self._attr_speed_count)
+            return ordered_list_item_to_percentage(ORDERED_NAMED_FAN_SPEEDS, mode)
         return 0
 
     @property
-    def preset_mode(self):
-        """Return the current speed name."""
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id:
-                m64, m110 = int(d.get("64", 0)), int(d.get("110", 0))
-                if m64 == 8: return "Boost 2"
-                if m64 == 4: return "Boost 1"
-                if m64 == 1 and m110 in [1,2,3]: return str(m110)
-        return None
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose filter efficiency values as optional diagnostic attributes."""
+        device = self.device
+        if device is None:
+            return {}
+        attrs: dict[str, Any] = {}
+        if FILTER_GREASE in device:
+            attrs["grease_filter_efficiency"] = device[FILTER_GREASE]
+        if FILTER_CHARCOAL in device:
+            attrs["charcoal_filter_efficiency"] = device[FILTER_CHARCOAL]
+        return attrs
 
-    async def _check_and_raise(self):
-        pos = 1
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id: pos = int(d.get("53", 1))
-        if pos != 1:
-            await self._send_capabilities({"53": 1})
-            for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-                if d["id"] == self._device_id: d["53"] = 1
-            self.async_write_ha_state()
-            # Removed the 28s sleep to avoid blocking commands in Google Home/Matter.
-            # The hood will raise asynchronously, and the speed command will follow.
-            await asyncio.sleep(1) # Small delay for the server to process the raise command
-
-    async def async_turn_on(self, percentage=None, preset_mode=None, **kwargs):
-        if percentage:
+    async def async_turn_on(
+        self,
+        percentage: int | None = None,
+        preset_mode: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Turn on the fan (defaults to speed 1 / 20% when unspecified)."""
+        if percentage is not None:
             await self.async_set_percentage(percentage)
-        elif preset_mode:
+            return
+        if preset_mode is not None:
             await self.async_set_preset_mode(preset_mode)
-        else:
-            await self.async_set_percentage(20) # Default to speed 1
+            return
+        await self.async_set_preset_mode(ORDERED_NAMED_FAN_SPEEDS[0])
 
     async def async_set_percentage(self, percentage: int) -> None:
-        """Set the speed percentage of the fan."""
-        if percentage == 0:
+        """Set the fan speed by percentage (0 turns off)."""
+        if percentage <= 0:
             await self.async_turn_off()
             return
-            
-        await self._check_and_raise()
+        speed = percentage_to_ordered_list_item(ORDERED_NAMED_FAN_SPEEDS, percentage)
+        await self.async_set_preset_mode(speed)
 
-        # Map percentage to speed 1, 2, or 3
-        idx = min(int((percentage - 1) * self._attr_speed_count / 100), self._attr_speed_count - 1)
-        speed = ORDERED_NAMED_FAN_SPEEDS[idx]
-        caps = SPEED_TO_CAPS.get(speed)
-        if caps:
-            await self._send_capabilities(caps)
-            self._update_local_state(caps)
-
-    async def async_turn_off(self, **kwargs):
-        await self._send_capabilities({"110": 0})
-        self._update_local_state({"110": 0})
-        
-        # REMOVED auto-close logic here as requested.
-        # The cover will stay in its current position (raised).
-
-    async def async_set_preset_mode(self, preset_mode: str):
-        await self._check_and_raise()
+    async def async_set_preset_mode(self, preset_mode: str) -> None:
+        """Set the fan speed by named preset."""
         caps = SPEED_TO_CAPS.get(preset_mode)
-        if caps:
-            await self._send_capabilities(caps)
-            self._update_local_state(caps)
+        if caps is None:
+            raise ValueError(
+                f"Invalid preset mode '{preset_mode}'. Valid modes: {ORDERED_NAMED_FAN_SPEEDS}"
+            )
+        await self.coordinator.async_set_capabilities(
+            self._device_id,
+            "fan",
+            caps,
+            require_open=True,
+        )
 
-    def _update_local_state(self, caps):
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id: d.update(caps)
-        self.async_write_ha_state()
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off the fan (properly exiting Boost 1 / Boost 2 modes)."""
+        if self.coordinator.auto_close_on_fan_off:
+            await self.coordinator.async_close_hood(self._device_id)
+            return
 
-    async def _send_capabilities(self, cap_dict):
-        token = self.hass.data[DOMAIN][self._entry_id].get("token")
-        payload = {"type": "Hood", "name": "capabilities", "async": True, "capabilities": cap_dict}
-        headers = {'Authorization': f'Bearer {token}', 'App-Uuid': self._app_uuid, 'Content-Type': 'application/json'}
-        async with aiohttp.ClientSession() as session:
-            await session.post(f"{URL_DEVICES}/{self._device_id}/commands", json=payload, headers=headers)
+        await self.coordinator.async_set_capabilities(
+            self._device_id,
+            "fan",
+            FAN_OFF_CAPS,
+            require_open=False,
+        )

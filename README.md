@@ -221,12 +221,30 @@ cards:
         }
 ```
 
+## Options
+
+After setup, you can adjust behavior from **Settings** → **Devices & Services** → **Elica Getup** → **Configure**:
+
+- **Polling interval** (`15–300` seconds, default `30`s): How frequently the coordinator polls the Elica cloud API.
+- **Hood open/close duration** (`5–60` seconds, default `28`s): Expected physical duration of the downdraft movement.
+- **Auto-close on fan off** (default `off`): If enabled, turning off the fan also shuts off the light and lowers the hood automatically (handy for single-command voice control like *"Hey Google, turn off the hood"*).
+
+## Google Home & Voice Control (Matter Hub — RiDDiX)
+
+This integration is designed to work smoothly with [RiDDiX Home-Assistant-Matter-Hub](https://github.com/RiDDiX/home-assistant-matter-hub) and Google Home / Apple Home / Alexa:
+
+- **Non-blocking commands**: Raising or lowering the hood (and auto-raising when turning on the fan or light) runs in a cancellable background task so Matter / Google Home never hits command timeouts.
+- **Accurate speed steps (`20%`–`100%`)**: The 5 speeds (`1`, `2`, `3`, `Boost 1`, `Boost 2`) map cleanly to Matter `FanControl` percentages (`20%`, `40%`, `60%`, `80%`, `100%`), and turning off from `Boost 1` / `Boost 2` resets the boost flag cleanly.
+- **Composed Device (RiDDiX v2.1+)**: In RiDDiX Matter Hub you can group `fan.*`, `light.*`, and `cover.*` into a single **User Composed Device** (or assign separate `customName`s in Entity Mapping such as *"Cappa"*, *"Luce Cappa"*, *"Movimento Cappa"* for natural voice commands).
+- **Optional Filter Monitoring (Air Purifier mapping)**: In RiDDiX Entity Mapping, mapping the fan entity as an **Air Purifier** and linking `sensor.*_filter_carbon` (or `sensor.*_filter_grease`) as its **Filter Life Sensor** surfaces remaining filter percentage directly in Google Home and Apple Home.
+- **Single-command voice shutdown**: If you want *"Hey Google, turn off the hood"* to also lower the hood automatically, enable **Automatically close hood when turning off fan** in the integration options (no Google Home Cover Automation needed).
+
 ## Technical Notes
 
-- The integration polls the Elica cloud API every 60 seconds
-- Hood movement (open/close) takes approximately 28 seconds to complete
-- Before turning on the fan or light, the hood automatically opens if closed
-- All communication is done via Elica's cloud API
+- Uses a Home Assistant `DataUpdateCoordinator` with shared `aiohttp` session, timeouts, automatic OAuth token refresh on `401`, and `ConfigEntryAuthFailed` re-authentication support.
+- Hood movement (open/close) takes approximately 28 seconds and is tracked asynchronously; rapid Open/Close taps cancel the previous movement task cleanly without state flickering.
+- Before turning on the fan or light while the hood is closed, the hood raises automatically and queues the target fan speed / brightness so it is applied reliably once raised.
+- All communication is done via Elica's cloud API.
 
 ## Troubleshooting
 

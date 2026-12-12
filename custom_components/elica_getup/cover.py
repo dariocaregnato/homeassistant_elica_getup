@@ -1,86 +1,73 @@
-import aiohttp
-import asyncio
-import logging
-from homeassistant.components.cover import CoverEntity, CoverEntityFeature, CoverDeviceClass
+"""Cover platform for Elica Getup hood position control."""
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.cover import (
+    CoverDeviceClass,
+    CoverEntity,
+    CoverEntityFeature,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from .const import DOMAIN, URL_DEVICES
 
-_LOGGER = logging.getLogger(__name__)
+from .const import CAP_POSITION, DOMAIN, POS_OPEN
+from .coordinator import ElicaDataUpdateCoordinator
+from .entity import ElicaEntity
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Elica Getup cover from a config entry."""
-    entry_data = hass.data[DOMAIN][entry.entry_id]
-    devices = entry_data.get("devices", [])
-    async_add_entities([ElicaCover(hass, device, entry.entry_id) for device in devices], True)
+    """Set up Elica Getup cover entities from a config entry."""
+    coordinator: ElicaDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities(
+        ElicaCover(coordinator, device_id) for device_id in coordinator.data
+    )
 
-class ElicaCover(CoverEntity):
-    _attr_has_entity_name = True
+
+class ElicaCover(ElicaEntity, CoverEntity):
+    """Representation of an Elica GetUp downdraft hood elevation."""
+
     _attr_translation_key = "position"
+    _attr_device_class = CoverDeviceClass.SHADE
+    _attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
 
-    def __init__(self, hass, device, entry_id):
-        self.hass = hass
-        self._entry_id = entry_id
-        self._device_id = device["id"]
-        self._attr_unique_id = f"{self._device_id}_cover"
-        self._attr_device_class = CoverDeviceClass.SHADE
-        self._attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
-        self._app_uuid = hass.data[DOMAIN][entry_id]["app_uuid"]
-        self._is_moving_to = None
-
-    @property
-    def device_info(self):
-        device_name = self.hass.data[DOMAIN][self._entry_id].get("device_name", "Elica Getup")
-        return {
-            "identifiers": {(DOMAIN, self._device_id)},
-            "name": device_name,
-            "manufacturer": "Elica",
-            "model": "GetUp"
-        }
+    def __init__(
+        self,
+        coordinator: ElicaDataUpdateCoordinator,
+        device_id: str,
+    ) -> None:
+        super().__init__(coordinator, device_id)
+        self._attr_unique_id = f"{device_id}_cover"
 
     @property
-    def is_opening(self): return self._is_moving_to == "open"
-    @property
-    def is_closing(self): return self._is_moving_to == "closed"
+    def is_opening(self) -> bool:
+        """Return True if the hood is currently rising."""
+        return self.coordinator.get_movement(self._device_id) == "open"
 
     @property
-    def is_closed(self):
-        if self._is_moving_to == "closed": return False
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id: return int(d.get("53", 1)) != 1
-        return False
+    def is_closing(self) -> bool:
+        """Return True if the hood is currently lowering."""
+        return self.coordinator.get_movement(self._device_id) == "closed"
 
-    async def async_open_cover(self, **kwargs):
-        self._is_moving_to = "open"
-        self.async_write_ha_state()
-        await self._send_capabilities({"53": 1})
-        await asyncio.sleep(28)
-        self._is_moving_to = None
-        self._update_local_state({"53": 1})
+    @property
+    def is_closed(self) -> bool | None:
+        """Return True if the hood is closed (retracted)."""
+        if self.is_opening or self.is_closing:
+            return False
+        device = self.device
+        if device is None:
+            return None
+        return int(device.get(CAP_POSITION, POS_OPEN)) != POS_OPEN
 
-    async def async_close_cover(self, **kwargs):
-        self._is_moving_to = "closed"
-        self.async_write_ha_state()
-        await self._send_capabilities({"96": 0, "110": 0})
-        await asyncio.sleep(1.5)
-        await self._send_capabilities({"53": 0})
-        await asyncio.sleep(28)
-        self._is_moving_to = None
-        self._update_local_state({"53": 4, "96": 0, "110": 0})
+    async def async_open_cover(self, **kwargs: Any) -> None:
+        """Raise the hood."""
+        await self.coordinator.async_open_hood(self._device_id)
 
-    def _update_local_state(self, caps):
-        for d in self.hass.data[DOMAIN][self._entry_id]["devices"]:
-            if d["id"] == self._device_id: d.update(caps)
-        self.async_write_ha_state()
-
-    async def _send_capabilities(self, cap_dict):
-        token = self.hass.data[DOMAIN][self._entry_id].get("token")
-        payload = {"type": "Hood", "name": "capabilities", "async": True, "capabilities": cap_dict}
-        headers = {'Authorization': f'Bearer {token}', 'App-Uuid': self._app_uuid}
-        async with aiohttp.ClientSession() as session:
-            await session.post(f"{URL_DEVICES}/{self._device_id}/commands", json=payload, headers=headers)
+    async def async_close_cover(self, **kwargs: Any) -> None:
+        """Turn off fan/light and retract the hood."""
+        await self.coordinator.async_close_hood(self._device_id)

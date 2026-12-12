@@ -1,54 +1,81 @@
 {
-    "config": {
-        "step": {
-            "user": {
-                "title": "Elica Getup",
-                "description": "Enter your credentials as in the Elica Connect app, configured in cloud mode.\n\n**DISCLAIMER**: This is an unofficial integration. Use at your own risk. By proceeding, you acknowledge and accept all risks associated with using this integration.",
-                "data": {
-                    "username": "Elica Connect Username (Email)",
-                    "password": "Elica Connect Password",
-                    "app_uuid": "App Identifier (e.g., af3c7b5d2f17b6da)",
-                    "device_name": "Device Name"
-                },
-                "data_description": {
-                    "username": "Your email address used in the Elica Connect app",
-                    "password": "Your password for the Elica Connect app",
-                    "app_uuid": "A unique identifier for your device (e.g., af3c7b5d2f17b6da). You can customize this as you like.",
-                    "device_name": "Custom name for your device (default: Elica Getup)"
-                }
-            }
+  "config": {
+    "step": {
+      "user": {
+        "title": "Elica Getup",
+        "description": "Enter your credentials as in the Elica Connect app, configured in cloud mode.\n\n**DISCLAIMER**: This is an unofficial integration. Use at your own risk.",
+        "data": {
+          "username": "Elica Connect Username (Email)",
+          "password": "Elica Connect Password",
+          "app_uuid": "App Identifier (e.g., af3c7b5d2f17b6da)",
+          "device_name": "Device Name"
         },
-        "error": {
-            "invalid_auth": "Invalid authentication credentials. Please check your Elica Connect username and password.",
-            "unknown": "Unexpected error occurred"
-        },
-        "abort": {
-            "already_configured": "This account is already configured"
+        "data_description": {
+          "username": "Your email address used in the Elica Connect app",
+          "password": "Your password for the Elica Connect app",
+          "app_uuid": "A unique identifier for your device (e.g., af3c7b5d2f17b6da). You can customize this as you like.",
+          "device_name": "Custom name for your device (default: Elica Getup)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Elica Getup",
+        "description": "Your Elica Connect session for {username} expired or credentials changed. Please enter your password again.",
+        "data": {
+          "password": "Elica Connect Password"
+        }
+      }
     },
-    "entity": {
-        "fan": {
-            "fan": {
-                "name": "Fan"
-            }
-        },
-        "light": {
-            "light": {
-                "name": "Light"
-            }
-        },
-        "cover": {
-            "position": {
-                "name": "Position"
-            }
-        },
-        "sensor": {
-            "filter_carbon": {
-                "name": "Carbon filter"
-            },
-            "filter_grease": {
-                "name": "Grease filter"
-            }
-        }
+    "error": {
+      "cannot_connect": "Unable to reach the Elica cloud API. Please check your internet connection and try again.",
+      "invalid_auth": "Invalid authentication credentials. Please check your Elica Connect username and password.",
+      "unknown": "Unexpected error occurred"
+    },
+    "abort": {
+      "already_configured": "This account is already configured",
+      "reauth_successful": "Re-authentication was successful",
+      "reauth_failed": "Unable to locate the existing configuration entry"
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Elica Getup Options",
+        "data": {
+          "scan_interval": "Polling interval (seconds)",
+          "movement_duration": "Hood open/close duration (seconds)",
+          "auto_close_on_fan_off": "Automatically close hood when turning off fan"
+        },
+        "data_description": {
+          "scan_interval": "How often Home Assistant polls the Elica cloud API (15–300 seconds).",
+          "movement_duration": "Approximate time the downdraft hood takes to fully raise or retract (5–60 seconds).",
+          "auto_close_on_fan_off": "When enabled, turning off the fan also turns off the light and retracts the hood (useful for single-command voice control)."
+        }
+      }
+    }
+  },
+  "entity": {
+    "fan": {
+      "fan": {
+        "name": "Fan"
+      }
+    },
+    "light": {
+      "light": {
+        "name": "Light"
+      }
+    },
+    "cover": {
+      "position": {
+        "name": "Position"
+      }
+    },
+    "sensor": {
+      "filter_carbon": {
+        "name": "Carbon filter"
+      },
+      "filter_grease": {
+        "name": "Grease filter"
+      }
+    }
+  }
 }
