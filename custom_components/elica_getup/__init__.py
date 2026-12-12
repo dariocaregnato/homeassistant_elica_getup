@@ -23,11 +23,6 @@ PLATFORMS: list[Platform] = [
 ]
 
 
-async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up the Elica Getup component (kept for backwards compatibility)."""
-    return True
-
-
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Elica Getup from a config entry."""
     session = async_get_clientsession(hass)
