@@ -32,8 +32,13 @@ def _install_ha_stubs() -> None:
         FAN = "fan"
         SENSOR = "sensor"
         COVER = "cover"
+        BUTTON = "button"
+
+    class EntityCategory:
+        CONFIG = "config"
 
     const_mod.Platform = Platform
+    const_mod.EntityCategory = EntityCategory
     sys.modules["homeassistant.const"] = const_mod
 
     # homeassistant.core
@@ -240,6 +245,14 @@ def _install_ha_stubs() -> None:
     sensor_mod.SensorStateClass = SensorStateClass
     sys.modules["homeassistant.components.sensor"] = sensor_mod
 
+    button_mod = types.ModuleType("homeassistant.components.button")
+
+    class ButtonEntity:
+        pass
+
+    button_mod.ButtonEntity = ButtonEntity
+    sys.modules["homeassistant.components.button"] = button_mod
+
     diag_mod = types.ModuleType("homeassistant.components.diagnostics")
     diag_mod.async_redact_data = lambda data, to_redact: {
         k: ("**REDACTED**" if k in to_redact else v) for k, v in data.items()
@@ -292,6 +305,7 @@ from custom_components.elica_getup.const import (  # noqa: E402
     FAN_MODE_MANUAL,
     FILTER_CHARCOAL,
     FILTER_GREASE,
+    FILTERS_BY_TYPE,
     POS_CLOSE_CMD,
     POS_CLOSED_STATE,
     POS_OPEN,
@@ -299,6 +313,7 @@ from custom_components.elica_getup.const import (  # noqa: E402
 from custom_components.elica_getup.coordinator import (  # noqa: E402
     ElicaDataUpdateCoordinator,
 )
+from custom_components.elica_getup.button import ElicaResetFilterButton  # noqa: E402
 from custom_components.elica_getup.cover import ElicaCover  # noqa: E402
 from custom_components.elica_getup.fan import ElicaFan  # noqa: E402
 from custom_components.elica_getup.light import ElicaLight  # noqa: E402
@@ -345,6 +360,7 @@ class _FakeApiClient:
     def __init__(self, devices: dict[str, dict]) -> None:
         self.devices = devices
         self.sent: list[tuple[str, dict[str, int]]] = []
+        self.reset_calls: list[tuple[str, int]] = []
         self.raise_on_fetch: Exception | None = None
 
     async def async_get_devices(self):
@@ -354,6 +370,9 @@ class _FakeApiClient:
 
     async def async_send_capabilities(self, device_id: str, caps: dict[str, int]):
         self.sent.append((device_id, dict(caps)))
+
+    async def async_reset_filter(self, device_id: str, filter_id: int):
+        self.reset_calls.append((device_id, filter_id))
 
 
 class TestElicaApiClient(unittest.IsolatedAsyncioTestCase):
@@ -614,6 +633,58 @@ class TestElicaEntitiesAndCoordinator(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(diag["entry"]["data"]["password"], "**REDACTED**")
         self.assertEqual(diag["entry"]["data"]["username"], "**REDACTED**")
         self.assertEqual(diag["entry"]["data"]["app_uuid"], "**REDACTED**")
+
+    async def test_reset_filter_button_and_sensor_attributes(self) -> None:
+        raw = {
+            "id": "DksooR",
+            "filters": [
+                {
+                    "id": 23081,
+                    "type": "grease",
+                    "status": "to_be_cleaned",
+                    "lastReset": "2024-04-15 20:30:13.0",
+                    "isResettable": True,
+                    "efficiency": 0,
+                },
+                {
+                    "id": 23082,
+                    "type": "charcoal",
+                    "status": "good",
+                    "lastReset": "2025-12-13 20:26:15.0",
+                    "isResettable": True,
+                    "efficiency": 32,
+                },
+            ],
+        }
+        norm = _normalize_device(raw)
+        coord, api = self._make_coordinator(norm)
+
+        grease_sensor = ElicaFilterSensor(coord, "DksooR", FILTER_GREASE)
+        self.assertEqual(grease_sensor.native_value, 0)
+        self.assertEqual(grease_sensor.extra_state_attributes["status"], "to_be_cleaned")
+        self.assertEqual(grease_sensor.extra_state_attributes["filter_id"], 23081)
+
+        grease_btn = ElicaResetFilterButton(coord, "DksooR", "grease")
+        charcoal_btn = ElicaResetFilterButton(coord, "DksooR", "charcoal")
+
+        await grease_btn.async_press()
+        await charcoal_btn.async_press()
+
+        self.assertEqual(api.reset_calls, [("DksooR", 23081), ("DksooR", 23082)])
+
+    async def test_api_reset_filter_sends_filter_id_query_param(self) -> None:
+        session = _FakeSession(
+            [
+                _FakeResponse(200, {"access_token": "tok1", "expires_in": 3600}),
+                _FakeResponse(200, {}),
+            ]
+        )
+        client = ElicaApiClient(session, "u@example.com", "pw", "uuid1")
+        await client.async_reset_filter("DksooR", 23081)
+        method, url, kwargs = session.calls[1]
+        self.assertEqual(method, "POST")
+        self.assertTrue(url.endswith("/DksooR/resetFilter"))
+        self.assertEqual(kwargs["params"], {"filterId": 23081})
 
 
 if __name__ == "__main__":

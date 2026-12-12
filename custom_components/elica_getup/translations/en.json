@@ -76,6 +76,14 @@
       "filter_grease": {
         "name": "Grease filter"
       }
+    },
+    "button": {
+      "reset_filter_grease": {
+        "name": "Reset grease filter"
+      },
+      "reset_filter_carbon": {
+        "name": "Reset carbon filter"
+      }
     }
   }
 }

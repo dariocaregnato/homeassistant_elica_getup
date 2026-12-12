@@ -28,6 +28,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     FAN_MODE_MANUAL,
+    FILTERS_BY_TYPE,
     POS_CLOSE_CMD,
     POS_CLOSED_STATE,
     POS_OPEN,
@@ -374,6 +375,30 @@ class ElicaDataUpdateCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]
 
         self._apply_local_caps(device_id, caps)
         self._schedule_delayed_refresh(device_id)
+
+    async def async_reset_filter(
+        self,
+        device_id: str,
+        filter_type: Literal["grease", "charcoal"],
+    ) -> None:
+        """Reset a hood filter counter via the Elica cloud API and refresh state."""
+        device = (self.data or {}).get(device_id)
+        filter_info = (device or {}).get(FILTERS_BY_TYPE, {}).get(filter_type)
+        filter_id = filter_info.get("id") if isinstance(filter_info, dict) else None
+        if filter_id is None:
+            raise HomeAssistantError(
+                f"Cannot reset {filter_type} filter: filter ID not available"
+            )
+
+        try:
+            await self.client.async_reset_filter(device_id, int(filter_id))
+        except ElicaApiError as err:
+            raise HomeAssistantError(
+                f"Failed to reset {filter_type} filter: {err}"
+            ) from err
+
+        self._optimistic_guard_until[device_id] = 0.0
+        await self.async_request_refresh()
 
     def async_cancel_background_tasks(self) -> None:
         """Cancel all running background movement and refresh tasks on unload."""

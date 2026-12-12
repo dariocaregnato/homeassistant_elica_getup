@@ -21,9 +21,11 @@ This integration creates a single device with the following entities:
 - **Light** (`light.getup_light`): Light control with brightness adjustment
 - **Position** (`cover.getup_position`): Hood movement control (open/close)
 
-### Sensors
-- **Grease Filter** (`sensor.getup_filter_grease`): Grease filter efficiency percentage
-- **Carbon Filter** (`sensor.getup_filter_carbon`): Carbon filter efficiency percentage
+### Sensors & Maintenance Buttons
+- **Grease Filter** (`sensor.getup_filter_grease`): Grease filter remaining efficiency percentage (with `status` and `last_reset` attributes)
+- **Carbon Filter** (`sensor.getup_filter_carbon`): Carbon filter remaining efficiency percentage (with `status` and `last_reset` attributes)
+- **Reset Grease Filter** (`button.getup_reset_filter_grease`): Resets the grease filter saturation counter on Elica Cloud
+- **Reset Carbon Filter** (`button.getup_reset_filter_carbon`): Resets the carbon filter saturation counter on Elica Cloud
 
 ## Installation
 

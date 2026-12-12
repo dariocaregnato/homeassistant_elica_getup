@@ -15,6 +15,7 @@ from .const import (
     DEFAULT_TIMEOUT,
     FILTER_CHARCOAL,
     FILTER_GREASE,
+    FILTERS_BY_TYPE,
     URL_DEVICES,
     URL_TOKEN,
 )
@@ -59,18 +60,29 @@ def _normalize_device(raw_device: dict[str, Any]) -> dict[str, Any]:
                     device[key] = parsed
 
     filters = device.get("filters")
+    filters_by_type: dict[str, dict[str, Any]] = {}
     if isinstance(filters, list):
         for flt in filters:
             if not isinstance(flt, dict):
                 continue
+            flt_type = flt.get("type")
             efficiency = _safe_int(flt.get("efficiency"))
+            filter_id = _safe_int(flt.get("id"))
+            if isinstance(flt_type, str):
+                filters_by_type[flt_type] = {
+                    "id": filter_id,
+                    "efficiency": efficiency,
+                    "status": flt.get("status"),
+                    "last_reset": flt.get("lastReset"),
+                    "is_resettable": bool(flt.get("isResettable", False)),
+                }
             if efficiency is None:
                 continue
-            flt_type = flt.get("type")
             if flt_type == "charcoal":
                 device[FILTER_CHARCOAL] = efficiency
             elif flt_type == "grease":
                 device[FILTER_GREASE] = efficiency
+    device[FILTERS_BY_TYPE] = filters_by_type
 
     return device
 
@@ -172,6 +184,7 @@ class ElicaApiClient:
         url: str,
         *,
         json_payload: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
         retry_auth: bool = True,
     ) -> Any:
         """Perform an authenticated API request with automatic 401 retry."""
@@ -186,6 +199,7 @@ class ElicaApiClient:
                 method,
                 url,
                 json=json_payload,
+                params=params,
                 headers=headers,
                 timeout=self._timeout,
             ) as resp:
@@ -196,6 +210,7 @@ class ElicaApiClient:
                         method,
                         url,
                         json_payload=json_payload,
+                        params=params,
                         retry_auth=False,
                     )
 
@@ -253,4 +268,13 @@ class ElicaApiClient:
             "POST",
             f"{URL_DEVICES}/{device_id}/commands",
             json_payload=payload,
+        )
+
+    async def async_reset_filter(self, device_id: str, filter_id: int) -> None:
+        """Reset a filter saturation counter on the Elica cloud."""
+        _LOGGER.debug("Resetting filter %s on device %s", filter_id, device_id)
+        await self._async_request(
+            "POST",
+            f"{URL_DEVICES}/{device_id}/resetFilter",
+            params={"filterId": int(filter_id)},
         )

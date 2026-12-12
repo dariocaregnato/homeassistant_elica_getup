@@ -1,13 +1,15 @@
 """Sensor platform for Elica Getup filter efficiency monitoring."""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, FILTER_CHARCOAL, FILTER_GREASE
+from .const import DOMAIN, FILTER_CHARCOAL, FILTER_GREASE, FILTERS_BY_TYPE
 from .coordinator import ElicaDataUpdateCoordinator
 from .entity import ElicaEntity
 
@@ -56,3 +58,22 @@ class ElicaFilterSensor(ElicaEntity, SensorEntity):
             return None
         value = device.get(self._dp_id)
         return int(value) if value is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return filter metadata (status, last reset date, filter id)."""
+        device = self.device
+        if device is None:
+            return {}
+        filter_type = "charcoal" if self._dp_id == FILTER_CHARCOAL else "grease"
+        meta = device.get(FILTERS_BY_TYPE, {}).get(filter_type)
+        if not isinstance(meta, dict):
+            return {}
+        attrs: dict[str, Any] = {}
+        if meta.get("status") is not None:
+            attrs["status"] = meta["status"]
+        if meta.get("last_reset") is not None:
+            attrs["last_reset"] = meta["last_reset"]
+        if meta.get("id") is not None:
+            attrs["filter_id"] = meta["id"]
+        return attrs

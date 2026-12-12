@@ -69,3 +69,4 @@ FAN_OFF_CAPS: dict[str, int] = {
 # Filter keys
 FILTER_GREASE = "filter_grease"
 FILTER_CHARCOAL = "filter_charcoal"
+FILTERS_BY_TYPE = "filters_by_type"
